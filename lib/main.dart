@@ -1,28 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:kakao_map_plugin/kakao_map_plugin.dart';
 
 import 'app.dart';
-import 'features/auth/application/session.dart';
-
-/// 개발용 목 계정 자동 로그인. 끄려면 `--dart-define=DEV_AUTO_LOGIN=false`.
-const bool kDevAutoLogin =
-    bool.fromEnvironment('DEV_AUTO_LOGIN', defaultValue: true);
+import 'core/config/app_config.dart';
 
 void main() {
+  // 키가 주입돼 있을 때만 카카오맵 SDK를 초기화한다(없으면 정적 플레이스홀더로
+  // 폴백 — [KakaoMapView] 참고). 키는 `--dart-define=KAKAO_MAP_KEY=...`.
+  if (AppConfig.hasKakaoMapKey) {
+    // baseUrl은 WebView가 카카오 JS SDK에 넘기는 referer가 된다. 카카오 개발자센터
+    // [플랫폼]에 Web 플랫폼 `http://localhost`를 등록해두면 도메인 검사를 통과한다.
+    AuthRepository.initialize(
+      appKey: AppConfig.kakaoMapKey,
+      baseUrl: 'http://localhost',
+    );
+  }
+
   runApp(
-    ProviderScope(
-      overrides: <Override>[
-        if (kDevAutoLogin)
-          sessionProvider.overrideWith(_DevSignedInSessionController.new),
-      ],
-      child: const JidogamApp(),
+    const ProviderScope(
+      child: JidogamApp(),
     ),
   );
-}
-
-/// 목 계정으로 로그인된 채 시작하는 세션 컨트롤러(개발용).
-class _DevSignedInSessionController extends SessionController {
-  @override
-  AppSession? build() =>
-      const AppSession(email: 'test@example.com', nickname: '지나가던 사람');
 }
