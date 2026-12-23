@@ -9,28 +9,41 @@ import '../../../core/widgets/app_svg.dart';
 import '../../../core/widgets/chevron_right.dart';
 import '../models/guidebook.dart';
 
-/// 가이드북 대형 카드 (240×278).
+/// 가이드북 대형 카드. 기본 240×278(홈 "당신을 기다리는 곳"/"인기 가이드북"
+/// 가로 스크롤 카드) — [width]/[height]를 주면 지도 "가이드북" 탭의
+/// 전체너비 196px 카드처럼 다른 크기로도 쓸 수 있다.
 ///
-/// 배경(이모지 패턴 / 사진) 위에 상단 평점 배지와 하단 그라데이션 정보
-/// 오버레이를 얹는다.
+/// 배경(이모지 패턴 / 사진) 위에 상단 배지(평점, 또는 [Guidebook.progress]가
+/// 있으면 진행률)와 하단 그라데이션 정보 오버레이를 얹는다.
 class GuidebookCard extends StatelessWidget {
-  const GuidebookCard(this.guidebook, {super.key, this.onTap});
+  const GuidebookCard(
+    this.guidebook, {
+    super.key,
+    this.onTap,
+    this.onDetailTap,
+    this.width = 240,
+    this.height = 278,
+  });
 
   final Guidebook guidebook;
   final VoidCallback? onTap;
 
-  static const double _width = 240;
-  static const double _height = 278;
+  /// 하단 텍스트 영역 탭. null이면 [onTap]을 쓴다.
+  final VoidCallback? onDetailTap;
+  final double width;
+  final double height;
+
   static const double _radius = 20;
 
   @override
   Widget build(BuildContext context) {
+    final GuidebookProgress? progress = guidebook.progress;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
-        width: _width,
-        height: _height,
+        width: width,
+        height: height,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(_radius),
@@ -45,10 +58,15 @@ class GuidebookCard extends StatelessWidget {
               children: <Widget>[
                 Padding(
                   padding: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-                  child: _RatingBadge(guidebook.rating),
+                  child: progress == null
+                      ? Align(
+                          alignment: Alignment.centerLeft,
+                          child: RatingBadge(guidebook.rating),
+                        )
+                      : ProgressBadge(progress),
                 ),
                 const Spacer(),
-                _CardBackDetail(guidebook),
+                _CardBackDetail(guidebook, onTap: onDetailTap),
               ],
             ),
             Positioned(
@@ -136,9 +154,10 @@ class _EmojiPattern extends StatelessWidget {
   }
 }
 
-/// 상단 평점 배지 — 반투명 흰 pill.
-class _RatingBadge extends StatelessWidget {
-  const _RatingBadge(this.rating);
+/// 상단 평점 배지 — 반투명 흰 pill. [GuidebookCard]와 가이드북 브라우징
+/// 화면(`GuidebookBrowsePage`)의 카드 뒷면이 함께 쓰는 공용 위젯이라 공개해뒀다.
+class RatingBadge extends StatelessWidget {
+  const RatingBadge(this.rating, {super.key});
 
   final double rating;
 
@@ -176,46 +195,176 @@ class _RatingBadge extends StatelessWidget {
   }
 }
 
-/// 하단 그라데이션 정보 오버레이.
-class _CardBackDetail extends StatelessWidget {
-  const _CardBackDetail(this.guidebook);
+/// 진행률 배지(Figma `card-star` progress 변형) — 도전 중 카드에서
+/// [RatingBadge] 대신 뜬다. 가이드북 상세 화면도 함께 쓴다.
+class ProgressBadge extends StatelessWidget {
+  const ProgressBadge(
+    this.progress, {
+    super.key,
+    this.outerShadow,
+    this.trackColor = const Color(0x66FFFFFF),
+  });
 
-  final Guidebook guidebook;
+  final GuidebookProgress progress;
+
+  /// 배지 바깥에만 그리는 그림자(반투명 트랙 안쪽엔 비치지 않게).
+  final List<BoxShadow>? outerShadow;
+
+  /// 안 채워진 트랙 색. 밝은 배경 위에선 흰 채움과 구분되게 회색을 준다.
+  final Color trackColor;
+
+  static const double _height = 26;
 
   @override
   Widget build(BuildContext context) {
-    return ClipRect(
+    final double fraction = progress.total == 0
+        ? 0
+        : (progress.completed / progress.total).clamp(0.0, 1.0);
+    final Widget badge = ClipRRect(
+      borderRadius: BorderRadius.circular(100),
       child: BackdropFilter(
-        filter: ui.ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+        filter: ui.ImageFilter.blur(sigmaX: 2.5, sigmaY: 2.5),
         child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(18, 32, 18, 18),
-          decoration: const BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              colors: <Color>[Color(0x00000000), Color(0x33000000)],
-            ),
+          height: _height,
+          decoration: BoxDecoration(
+            color: trackColor,
+            borderRadius: BorderRadius.circular(100),
+            border: Border.all(color: const Color(0x66FFFFFF)),
+            boxShadow: const <BoxShadow>[
+              BoxShadow(
+                color: Color(0x1A000000),
+                offset: Offset(0, 4),
+                blurRadius: 14,
+              ),
+            ],
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
+          child: Stack(
+            // 기본 정렬(topStart)이면 텍스트 Row가 자기 높이만큼만 차지해
+            // 26px 트랙 위쪽에 붙는다 — 세로로 가운데 오도록 center로 맞춘다.
+            alignment: Alignment.center,
             children: <Widget>[
-              Text(
-                guidebook.title,
-                style: AppTextStyles.cardTitle18.copyWith(
-                  color: Colors.white,
-                  shadows: const <Shadow>[
-                    Shadow(color: Color(0x33000000), blurRadius: 10),
+              // 진행률만큼만 채워지는 흰 배경 — 트랙 전체 너비에 비례.
+              Positioned.fill(
+                child: FractionallySizedBox(
+                  alignment: Alignment.centerLeft,
+                  widthFactor: fraction,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(100),
+                      boxShadow: AppColors.commonShadow,
+                    ),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: <Widget>[
+                    Text(
+                      '${progress.percent}% 완료',
+                      style: AppTextStyles.ratingBadge,
+                    ),
+                    Text(
+                      '${_formatThousands(progress.completed)} / ${_formatThousands(progress.total)}',
+                      style: AppTextStyles.cardMetaRegular
+                          .copyWith(color: AppColors.gray900, fontSize: 10),
+                    ),
                   ],
                 ),
               ),
-              const SizedBox(height: 6),
-              Opacity(
-                opacity: 0.8,
-                child: _MetaBlock(guidebook),
-              ),
             ],
+          ),
+        ),
+      ),
+    );
+    if (outerShadow == null) return badge;
+    return CustomPaint(
+      painter: _OuterShadowPainter(outerShadow!),
+      child: badge,
+    );
+  }
+}
+
+/// 알약 모양 바깥에만 그림자를 그린다.
+class _OuterShadowPainter extends CustomPainter {
+  const _OuterShadowPainter(this.shadows);
+
+  final List<BoxShadow> shadows;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final Rect rect = Offset.zero & size;
+    final RRect shape =
+        RRect.fromRectAndRadius(rect, Radius.circular(size.height / 2));
+    // 알약 안쪽을 오려낸 영역으로 클립.
+    final Path outside = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(rect.inflate(100))
+      ..addRRect(shape);
+    canvas.save();
+    canvas.clipPath(outside);
+    for (final BoxShadow shadow in shadows) {
+      canvas.drawRRect(
+        shape.shift(shadow.offset).inflate(shadow.spreadRadius),
+        shadow.toPaint(),
+      );
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OuterShadowPainter oldDelegate) =>
+      oldDelegate.shadows != shadows;
+}
+
+/// 하단 그라데이션 정보 오버레이.
+class _CardBackDetail extends StatelessWidget {
+  const _CardBackDetail(this.guidebook, {this.onTap});
+
+  final Guidebook guidebook;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: ClipRect(
+        child: BackdropFilter(
+          // Figma `card-back-detail` 스펙 — backdrop-filter: blur(50px).
+          filter: ui.ImageFilter.blur(sigmaX: 50, sigmaY: 50),
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(18, 32, 18, 18),
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: <Color>[Color(0x00000000), Color(0x33000000)],
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: <Widget>[
+                Text(
+                  guidebook.title,
+                  style: AppTextStyles.cardTitle18.copyWith(
+                    color: Colors.white,
+                    shadows: const <Shadow>[
+                      Shadow(color: Color(0x33000000), blurRadius: 10),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Opacity(
+                  opacity: 0.8,
+                  child: _MetaBlock(guidebook),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -10,6 +10,7 @@ abstract final class AppColors {
   static const Color gray800 = Color(0xFF52534E);
   static const Color gray700 = Color(0xFF7C7F76);
   static const Color gray600 = Color(0xFFA1A499);
+  static const Color gray400 = Color(0xFFD5D8CD);
   static const Color gray300 = Color(0xFFE6E8DF);
   static const Color gray200 = Color(0xFFF2F4ED);
   static const Color gray0 = Color(0xFFFFFFFF);
@@ -57,6 +58,15 @@ abstract final class AppColors {
       color: Color(0x1A000000),
       offset: Offset(0, 4),
       blurRadius: 20,
+    ),
+  ];
+
+  /// 밝은 배경 위 강조용 그림자 — 0/4, blur 16, black 12%.
+  static const List<BoxShadow> raisedShadow = <BoxShadow>[
+    BoxShadow(
+      color: Color(0x1F000000),
+      offset: Offset(0, 4),
+      blurRadius: 16,
     ),
   ];
 
